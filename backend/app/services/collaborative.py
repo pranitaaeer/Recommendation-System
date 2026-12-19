@@ -1,4 +1,5 @@
 
+import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
 
@@ -24,7 +25,7 @@ def get_collaborative_recommendations(
         for r in ratings
     ])
 
-    # User-item rating matrix
+    # Create user-item rating matrix
     matrix = ratings_df.pivot(
         index="user_id",
         columns="movie_id",
@@ -34,50 +35,57 @@ def get_collaborative_recommendations(
     if user_id not in matrix.index:
         return []
 
-    # Item-item cosine similarity using NumPy
-    item_matrix = matrix.to_numpy().T
+    # Convert into item-user matrix
+    item_matrix = matrix.to_numpy(dtype=float).T
 
-    norms = (item_matrix ** 2).sum(axis=1) ** 0.5
+    # Normalize movie vectors
+    norms = np.linalg.norm(item_matrix, axis=1)
     norms[norms == 0] = 1
 
     normalized = item_matrix / norms[:, None]
 
-    similarity = normalized @ normalized.T
+    # Get current user's ratings
+    user_ratings = matrix.loc[user_id].to_numpy(dtype=float)
 
-    user_ratings = matrix.loc[user_id]
-    rated_movies = user_ratings[user_ratings > 0]
+    rated_indices = np.flatnonzero(user_ratings > 0)
 
-    if rated_movies.empty:
+    if len(rated_indices) == 0:
         return []
 
-    scores = {}
+    rated_values = user_ratings[rated_indices]
 
-    for movie_id, rating in rated_movies.items():
-        index = matrix.columns.get_loc(movie_id)
+    # Calculate similarity only against movies rated by this user
+    similarities = normalized @ normalized[rated_indices].T
 
-        similarities = similarity[index]
+    # Weighted recommendation scores
+    weighted_scores = similarities @ rated_values
+    similarity_totals = similarities.sum(axis=1)
 
-        for candidate_index, sim in enumerate(similarities):
-            candidate_id = matrix.columns[candidate_index]
+    scores = np.divide(
+        weighted_scores,
+        similarity_totals,
+        out=np.zeros_like(weighted_scores),
+        where=similarity_totals > 0
+    )
 
-            if candidate_id in rated_movies.index:
-                continue
+    # Exclude movies already rated by the user
+    scores[rated_indices] = 0
 
-            if sim <= 0:
-                continue
+    # Keep only movies with positive recommendation scores
+    candidate_indices = np.flatnonzero(scores > 0)
 
-            scores[candidate_id] = (
-                scores.get(candidate_id, 0)
-                + float(sim) * float(rating)
-            )
+    if len(candidate_indices) == 0:
+        return []
 
-    ranked = sorted(
-        scores.items(),
-        key=lambda item: item[1],
-        reverse=True
-    )[:limit]
+    # Sort by recommendation score
+    ranked_indices = candidate_indices[
+        np.argsort(scores[candidate_indices])[::-1]
+    ][:limit]
 
-    movie_ids = [movie_id for movie_id, score in ranked]
+    movie_ids = [
+        int(matrix.columns[index])
+        for index in ranked_indices
+    ]
 
     movies = db.query(MovieLensMovie).filter(
         MovieLensMovie.movie_id.in_(movie_ids)
@@ -88,14 +96,19 @@ def get_collaborative_recommendations(
         for movie in movies
     }
 
-    return [
-        {
-            "movie_id": movie_id,
-            "title": movie_lookup[movie_id].title,
-            "genres": movie_lookup[movie_id].genres,
-            "tmdb_id": movie_lookup[movie_id].tmdb_id,
-            "recommendation_score": round(score, 4)
-        }
-        for movie_id, score in ranked
-        if movie_id in movie_lookup
-    ]
+    recommendations = []
+
+    for index in ranked_indices:
+        movie_id = int(matrix.columns[index])
+        movie = movie_lookup.get(movie_id)
+
+        if movie:
+            recommendations.append({
+                "movie_id": movie_id,
+                "title": movie.title,
+                "genres": movie.genres,
+                "tmdb_id": movie.tmdb_id,
+                "recommendation_score": round(float(scores[index]), 4)
+            })
+
+    return recommendations
