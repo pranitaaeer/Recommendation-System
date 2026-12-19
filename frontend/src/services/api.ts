@@ -3,7 +3,7 @@ import axios from "axios";
 import type { Movie } from "../types/movie";
 
 const API = axios.create({
-  baseURL: "http://127.0.0.1:8000",
+  baseURL: "https://recommendation-system-9gwr.onrender.com",
   headers: {
     "Content-Type": "application/json",
   },
