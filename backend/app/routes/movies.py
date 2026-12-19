@@ -2,7 +2,7 @@
 from sqlalchemy.orm import Session
 
 from app.database.db import get_db
-from app.services.tmdb import sync_movies
+from app.services.tmdb import sync_movies, get_or_fetch_movie
 from app.models.movie import Movie
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -21,7 +21,6 @@ async def sync_movie_data(db: Session = Depends(get_db)):
             status_code=500,
             detail=str(error)
         )
-
 
 
 @router.get("/")
@@ -53,20 +52,27 @@ def get_movies(
     ).all()
 
 
-
 @router.get("/{movie_id}")
-def get_movie_details(
+async def get_movie_details(
     movie_id: int,
     db: Session = Depends(get_db)
 ):
-    movie = db.query(Movie).filter(
-        Movie.tmdb_id == movie_id
-    ).first()
+    try:
+        movie = await get_or_fetch_movie(db, movie_id)
 
-    if not movie:
+        if not movie:
+            raise HTTPException(
+                status_code=404,
+                detail="Movie not found on TMDB"
+            )
+
+        return movie
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
         raise HTTPException(
-            status_code=404,
-            detail="Movie not found"
+            status_code=502,
+            detail=f"Unable to fetch movie details: {str(error)}"
         )
-
-    return movie

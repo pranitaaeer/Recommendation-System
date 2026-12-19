@@ -9,7 +9,6 @@ const API = axios.create({
   },
 });
 
-// Convert backend movie response into frontend Movie format
 const formatMovie = (data: any): Movie => ({
   id: data.tmdb_id,
   title: data.title,
@@ -25,26 +24,19 @@ const formatMovie = (data: any): Movie => ({
   popularity: data.popularity || 0,
 });
 
-// Get all movies with optional filters
 export const getMovies = async (params?: {
   language?: string;
   genre?: string;
   search?: string;
 }): Promise<Movie[]> => {
   const response = await API.get("/movies/", { params });
-
   return response.data.map(formatMovie);
 };
 
-// Get movie details
-export const getMovieById = async (
-  id: number
-): Promise<Movie> => {
+export const getMovieById = async (id: number): Promise<Movie> => {
   const response = await API.get(`/movies/${id}`);
-
   return formatMovie(response.data);
 };
-
 
 export const addToWatchHistory = async (movieId: number) => {
   const response = await API.post(`/watch-history/${movieId}`);
@@ -64,5 +56,65 @@ export const getWatchHistory = async (): Promise<Movie[]> => {
   }));
 };
 
+export const submitMovieRating = async (
+  movieId: number,
+  rating: number
+) => {
+  const response = await API.post(
+    `/ratings/${movieId}`,
+    null,
+    { params: { rating } }
+  );
+
+  return response.data;
+};
+
+export const getMovieRating = async (movieId: number) => {
+  const response = await API.get(`/ratings/${movieId}`);
+  return response.data;
+};
+
+// Recommendation response type
+export interface Recommendation {
+  movie_id: number;
+  title: string;
+  genres: string;
+  tmdb_id: number | null;
+  recommendation_score?: number;
+  predicted_rating?: number;
+}
+
+export interface RecommendationResponse {
+  user_id: number;
+  algorithm: string;
+  total: number;
+  recommendations: Recommendation[];
+}
+
+// Item-Based Collaborative Filtering
+export const getCollaborativeRecommendations = async (
+  userId: number,
+  limit: number = 10
+): Promise<RecommendationResponse> => {
+  const response = await API.get(
+    `/recommendations/${userId}`,
+    { params: { limit } }
+  );
+
+  return response.data;
+};
+
+// SVD Matrix Factorization
+export const getSVDRecommendations = async (
+  userId: number,
+  limit: number = 10
+): Promise<RecommendationResponse> => {
+  const response = await API.get(
+    `/recommendations/svd/${userId}`,
+    { params: { limit } }
+  );
+
+  return response.data;
+};
 
 export default API;
