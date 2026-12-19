@@ -12,6 +12,8 @@ from app.routes.movielens import router as movielens_router
 from app.routes.recommendations import router as recommendations_router
 from app.models.user_rating import UserRating
 from app.routes.ratings import router as ratings_router
+from app.models.search_history import SearchHistory
+from app.routes.search_history import router as search_history_router
 
 app = FastAPI(
     title="CineMatch API",
@@ -34,6 +36,7 @@ app.include_router(watch_history_router)
 app.include_router(movielens_router)
 app.include_router(recommendations_router)
 app.include_router(ratings_router)
+app.include_router(search_history_router)
 
 @app.get("/")
 def home():

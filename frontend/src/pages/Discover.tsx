@@ -3,8 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Search, SlidersHorizontal, Film, Loader2 } from "lucide-react";
 import MovieCard from "../components/MovieCard";
 import { useWatchlist } from "../context/WatchlistContext";
-import { getMovies } from "../services/api";
 import type { Movie } from "../types/movie";
+import { getMovies, saveSearchHistory } from "../services/api";
 
 const languageNames: Record<string, string> = {
   hi: "Hindi",
@@ -18,6 +18,8 @@ const getLanguageName = (language?: string) => {
   if (!language) return "Unknown";
   return languageNames[language.toLowerCase()] || "Unknown";
 };
+
+
 
 const languages = [
   "All",
@@ -38,6 +40,18 @@ const Discover = () => {
   const [error, setError] = useState("");
 
   const { addToWatchlist } = useWatchlist();
+
+  const handleSearch = async () => {
+    const query = search.trim();
+
+    if (!query) return;
+
+    try {
+      await saveSearchHistory(query);
+    } catch (err) {
+      console.error("Failed to save search history:", err);
+    }
+   };
 
   // Fetch movies from backend API
   useEffect(() => {
@@ -117,6 +131,11 @@ const Discover = () => {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                handleSearch();
+              }
+            }}
             placeholder="Search movies..."
             className="bg-transparent outline-none w-full text-sm"
           />

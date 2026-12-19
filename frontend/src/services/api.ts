@@ -117,4 +117,18 @@ export const getSVDRecommendations = async (
   return response.data;
 };
 
+
+export const saveSearchHistory = async (query: string) => {
+  const response = await API.post("/search-history/", null, {
+    params: { query },
+  });
+
+  return response.data;
+};
+
+export const getSearchHistory = async () => {
+  const response = await API.get("/search-history/");
+  return response.data;
+};
+
 export default API;
